@@ -159,15 +159,15 @@ async def ensure_authenticated(context, page):
 async def fill_form_from_excel(page, row, form_config):
     """
     Fill form fields based on Excel row data.
-    
+
     Args:
         page: Playwright page object
-        row: Dictionary containing form data from Excel
+        row: Dictionary containing normalized form data from Excel (values are str or None)
         form_config: Dictionary mapping Excel columns to CSS selectors
     """
     for excel_column, selector in form_config.items():
-        if excel_column in row and pd.notna(row[excel_column]):
-            value = str(row[excel_column])
+        if excel_column in row and row[excel_column] is not None:
+            value = row[excel_column]  # Already a string from normalization
             await HumanBehaviorSimulator.human_type(page, selector, value)
             print(f"Filled {excel_column}: {value}")
 
@@ -224,8 +224,8 @@ async def main():
             await HumanBehaviorSimulator.random_delay(1000, 3000)
             
             # Process each row from Excel
-            for index, row in df.iterrows():
-                print(f"\nProcessing row {index + 1}/{len(df)}")
+            for index, row in enumerate(normalized_rows):
+                print(f"\nProcessing row {index + 1}/{len(normalized_rows)}")
                 
                 # Fill the form
                 await fill_form_from_excel(page, row, FORM_CONFIG)
