@@ -65,6 +65,34 @@ def load_and_normalize_excel(filepath):
     print(f"Discovered columns: {list(df.columns)}")
     print(f"Loaded {len(df)} rows from {filepath}")
 
+    # Nghề nghiệp dropdown options (from actual Medinet form)
+    NGHE_NGHIEP_OPTIONS = [
+        "Sinh viên", "Học sinh", "Nhà phát triển phần mềm", "Nhà lập trình các ứng dụng",
+        "Nhà phát triển web và truyền thông đa phương tiện", "Kỹ sư công nghệ thông tin",
+        "Kỹ sư phần mềm", "Nhà phân tích/thiết kế hệ thống", "Giảng viên đại học và cao học",
+        "Giảng viên cao đẳng", "Giáo viên trung học phổ thông (cấp III)",
+        "Giáo viên trung học cơ sở (cấp II)", "Giáo viên tiểu học (cấp I)",
+        "Bác sỹ đa khoa", "Y tá/Điều dưỡng (cao cấp)", "Dược sỹ sản xuất thuốc",
+        "Kế toán (trừ kế toán thuế)", "Kiểm toán", "Kế toán thuế",
+        "Nhà phân tích tài chính", "Kỹ sư xây dựng", "Kỹ sư cơ học, cơ khí",
+        "Kỹ sư điện", "Kỹ sư điện tử", "Kiến trúc sư xây dựng",
+        "Thợ xây dựng", "Thợ điện", "Thợ cơ khí", "Lái xe taxi",
+        "Lái xe buýt", "Lái xe tải hạng nhẹ", "Lái xe tải hạng nặng",
+        "Công nhân", "Nông dân", "Thợ may", "Thợ hàn",
+        "Nhà quản lý", "Chuyên viên", "Kế toán", "Nhân viên văn phòng",
+        "Lao động tự do", "Hưu trí", "Nội trợ"
+    ]
+
+    def find_best_match(value, options):
+        """Find case-insensitive match in options."""
+        if not value:
+            return value
+        value_lower = value.lower()
+        for option in options:
+            if option.lower() == value_lower:
+                return option
+        return value  # Return original if no match
+
     normalized_rows = []
     for index, row in df.iterrows():
         normalized = {}
@@ -90,6 +118,14 @@ def load_and_normalize_excel(filepath):
             normalized["Số CCCD"] = "0" + normalized["Số CCCD"]
         if "SĐT" in normalized and normalized["SĐT"] and not normalized["SĐT"].startswith("0"):
             normalized["SĐT"] = "0" + normalized["SĐT"]
+        
+        # Map Nghề nghiệp to exact dropdown value (case-insensitive)
+        if "Nghề nghiệp" in normalized and normalized["Nghề nghiệp"]:
+            original = normalized["Nghề nghiệp"]
+            matched = find_best_match(original, NGHE_NGHIEP_OPTIONS)
+            if matched != original:
+                print(f"  Mapping Nghề nghiệp: '{original}' → '{matched}'")
+            normalized["Nghề nghiệp"] = matched
         
         normalized_rows.append(normalized)
 
