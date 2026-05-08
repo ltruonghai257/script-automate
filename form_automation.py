@@ -188,10 +188,9 @@ async def main():
         "message": "#message-textarea"
     }
     
-    # Read Excel file
+    # Load and normalize Excel data
     try:
-        df = pd.read_excel(EXCEL_FILE)
-        print(f"Loaded {len(df)} rows from {EXCEL_FILE}")
+        normalized_rows = load_and_normalize_excel(EXCEL_FILE)
     except Exception as e:
         print(f"Error reading Excel file: {e}")
         return
