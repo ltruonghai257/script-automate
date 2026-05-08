@@ -349,13 +349,27 @@ async def fill_form_from_excel(page, row, field_map):
         row: Dictionary containing normalized form data from Excel (values are str or None)
         field_map: Dictionary mapping Excel columns to field config dicts
     """
-    # Pre-fill: ensure "Có CCCD không?" is set to "Có"
-    try:
-        await page.get_by_role("radio", name="Có").click()
-        await HumanBehaviorSimulator.random_delay(200, 400)
-        print("  Filled Có CCCD không?: Có")
-    except Exception as e:
-        print(f"  ERROR filling radio button: {e}")
+    # Pre-fill: ensure "Có CCCD không?" is set to "Có" (IMPORTANT FIELD - DO NOT SKIP)
+    radio_clicked = False
+    for attempt in range(3):  # Try up to 3 times
+        try:
+            await page.get_by_role("radio", name="Có").click()
+            await HumanBehaviorSimulator.random_delay(200, 400)
+            
+            # Verify the radio button is checked
+            radio = page.get_by_role("radio", name="Có")
+            if await radio.is_checked():
+                print("  Filled Có CCCD không?: Có (verified)")
+                radio_clicked = True
+                break
+            else:
+                print(f"  Radio button click attempt {attempt + 1} - not checked, retrying...")
+        except Exception as e:
+            print(f"  Radio button click attempt {attempt + 1} failed: {e}")
+            await HumanBehaviorSimulator.random_delay(500, 1000)
+    
+    if not radio_clicked:
+        print("  WARNING: Could not verify radio button is checked after 3 attempts")
 
     for excel_column, field_config in field_map.items():
         if excel_column in row and row[excel_column] is not None:
