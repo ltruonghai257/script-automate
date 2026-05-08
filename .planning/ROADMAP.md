@@ -6,7 +6,7 @@
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|-------|------|--------------|------------------|
 | 1 | Setup & Auth | Login, session persistence, and Excel data loading | AUTH-01, AUTH-02, AUTH-03, DATA-01, DATA-02, DATA-03 | 4 ✓ |
-| 2 | Form Automation | Fill patient record forms with human-like behavior | FORM-01, FORM-02, FORM-03, FORM-04, BEHAV-01, BEHAV-02, BEHAV-03, WORK-01, WORK-02, WORK-03 | 4 |
+| 2 | Form Automation | Fill patient record forms with human-like behavior | FORM-01, FORM-02, FORM-03, FORM-04, BEHAV-01, BEHAV-02, BEHAV-03, WORK-01, WORK-02, WORK-03 | 4 ✓ |
 | 3 | Resilience | Error handling, retry, and crash recovery | RESIL-01, RESIL-02, RESIL-03, RESIL-04 | 3 |
 
 ## Phase Details
