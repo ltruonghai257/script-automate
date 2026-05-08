@@ -24,6 +24,7 @@ LOGIN_URL = "https://quanlyskcd.medinet.org.vn/account/login"
 SESSION_FILE = ".session/medinet_session.json"
 EXCEL_FILE = "data.xlsx"
 BDC_FORM_URL = "https://quanlyskcd.medinet.org.vn/nav_group/kskdk_thongtinkham/app/main/dynamicform/viewer/KSKDK_TTHC"
+SUBMITTED_LOG_FILE = ".session/submitted_cccd.txt"
 
 # Field mapping: Excel column names → form field config
 # Selectors use Playwright role-based nth-index (confirmed from live DOM)
@@ -188,6 +189,49 @@ def load_and_normalize_excel(filepath):
         normalized_rows.append(normalized)
 
     return normalized_rows
+
+
+class HumanBehaviorSimulator:
+    """Simulate human-like behavior to avoid detection."""
+    
+    @staticmethod
+    async def random_delay(min_ms=500, max_ms=2000):
+        """Add random delay between actions."""
+        delay = random.uniform(min_ms, max_ms) / 1000
+        await asyncio.sleep(delay)
+
+
+class SubmissionLogger:
+    """Track submitted rows to prevent duplicate submissions."""
+    
+    @staticmethod
+    def load_submitted_cccds():
+        """Load list of submitted CCCD numbers from log file."""
+        try:
+            if os.path.exists(SUBMITTED_LOG_FILE):
+                with open(SUBMITTED_LOG_FILE, 'r', encoding='utf-8') as f:
+                    submitted = set(line.strip() for line in f if line.strip())
+                print(f"Loaded {len(submitted)} previously submitted CCCD numbers")
+                return submitted
+        except Exception as e:
+            print(f"Warning: Could not load submitted log: {e}")
+        return set()
+    
+    @staticmethod
+    def is_submitted(cccd, submitted_cccds):
+        """Check if a CCCD has already been submitted."""
+        return cccd in submitted_cccds
+    
+    @staticmethod
+    def add_submitted(cccd):
+        """Add a CCCD to the submitted log file."""
+        try:
+            Path(".session").mkdir(exist_ok=True)
+            with open(SUBMITTED_LOG_FILE, 'a', encoding='utf-8') as f:
+                f.write(f"{cccd}\n")
+            print(f"  Logged submitted CCCD: {cccd}")
+        except Exception as e:
+            print(f"  Warning: Could not log submitted CCCD: {e}")
 
 
 class HumanBehaviorSimulator:
@@ -452,10 +496,22 @@ async def main():
                 await dry_run_discover(page)
                 return
 
+            # Load submitted CCCD log to prevent duplicates
+            submitted_cccds = SubmissionLogger.load_submitted_cccds()
+
             # Process each row sequentially (WORK-01)
             total = len(normalized_rows)
+            skipped = 0
             for index, row in enumerate(normalized_rows):
                 row_num = index + 1
+                cccd = row.get("Số CCCD")
+                
+                # Check if already submitted
+                if cccd and SubmissionLogger.is_submitted(cccd, submitted_cccds):
+                    print(f"\n[{row_num}/{total}] Skipping row (already submitted): CCCD={cccd}")
+                    skipped += 1
+                    continue
+                
                 print(f"\n[{row_num}/{total}] Processing row...")
 
                 # Fill all mapped fields
@@ -476,8 +532,13 @@ async def main():
                     # Wait before closing browser to verify last save
                     print("  Waiting to verify last save...")
                     await HumanBehaviorSimulator.random_delay(2000, 3000)
+                
+                # Log CCCD as submitted after successful save
+                if cccd:
+                    SubmissionLogger.add_submitted(cccd)
+                    submitted_cccds.add(cccd)
 
-            print(f"\nAll {total} rows processed successfully!")
+            print(f"\nAll {total} rows processed successfully! (Skipped {skipped} already submitted)")
 
         except Exception as e:
             print(f"Error during automation: {e}")
