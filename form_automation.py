@@ -361,20 +361,13 @@ async def fill_form_from_excel(page, row, field_map):
 
 async def save_and_create_new(page):
     """Save current record and create a new blank form."""
-    # Human-like delay before save (D-12: most important around save actions)
-    await HumanBehaviorSimulator.random_delay(1000, 2000)
-
     # Click "Lưu thay đổi" (Save)
     await page.get_by_role("button", name="Lưu thay đổi").click()
-
-    # Wait for save to complete
     await page.wait_for_load_state("networkidle")
-    await HumanBehaviorSimulator.random_delay(1000, 2000)
 
     # Click "Thêm mới phiếu" (Add New)
     await page.get_by_role("button", name="Thêm mới phiếu").click()
     await page.wait_for_load_state("networkidle")
-    await HumanBehaviorSimulator.random_delay(1000, 2000)
 
 
 async def dry_run_discover(page):
@@ -447,12 +440,11 @@ async def main():
 
                 # Save record
                 if row_num < total:
-                    # Save and create new blank form (WORK-02)
+                    # Save and create new blank form
                     await save_and_create_new(page)
                     print(f"[{row_num}/{total}] Row saved, new form opened ✓")
                 else:
                     # Last row: save only, no create-new
-                    await HumanBehaviorSimulator.random_delay(1000, 2000)
                     await page.get_by_role("button", name="Lưu thay đổi").click()
                     await page.wait_for_load_state("networkidle")
                     print(f"[{row_num}/{total}] Last row saved ✓")
