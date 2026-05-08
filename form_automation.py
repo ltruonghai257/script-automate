@@ -85,7 +85,7 @@ def load_and_normalize_excel(filepath):
         "Lao động tự do", "Hưu trí", "Nội trợ"
     ]
 
-    def find_best_match_fuzzy(value, options):
+    def find_best_match_fuzzy(value, options, threshold):
         """Find best match using fuzzy matching (thefuzz)."""
         if not value:
             return value
@@ -99,7 +99,6 @@ def load_and_normalize_excel(filepath):
         # Use fuzzy matching
         best_match = None
         best_score = 0
-        threshold = 70  # Minimum similarity score (0-100)
         
         for option in options:
             score = fuzz.ratio(value.lower(), option.lower())
@@ -111,7 +110,7 @@ def load_and_normalize_excel(filepath):
             return best_match
         return value  # Return original if no good match found
 
-    def find_best_match_vector(value, options, vectorizer):
+    def find_best_match_vector(value, options, vectorizer, threshold):
         """Find best match using TF-IDF vector similarity."""
         if not value:
             return value
@@ -135,8 +134,8 @@ def load_and_normalize_excel(filepath):
             best_idx = similarities.argmax()
             best_score = similarities[best_idx]
             
-            # Use threshold of 0.3 (30% similarity for TF-IDF)
-            if best_score >= 0.3:
+            # Use threshold
+            if best_score >= threshold:
                 return options[best_idx]
         except Exception as e:
             print(f"  Vector similarity error: {e}")
@@ -175,10 +174,12 @@ def load_and_normalize_excel(filepath):
             matching_mode = os.getenv("MATCHING_MODE", "vector").lower()  # Default to vector
             
             if matching_mode == "fuzzy":
-                matched = find_best_match_fuzzy(original, NGHE_NGHIEP_OPTIONS)
+                threshold = float(os.getenv("FUZZY_THRESHOLD", "70"))
+                matched = find_best_match_fuzzy(original, NGHE_NGHIEP_OPTIONS, threshold)
             else:  # vector
+                threshold = float(os.getenv("VECTOR_THRESHOLD", "0.3"))
                 vectorizer = TfidfVectorizer(analyzer='char_wb', ngram_range=(2, 3))
-                matched = find_best_match_vector(original, NGHE_NGHIEP_OPTIONS, vectorizer)
+                matched = find_best_match_vector(original, NGHE_NGHIEP_OPTIONS, vectorizer, threshold)
             
             if matched != original:
                 print(f"  Mapping Nghề nghiệp ({matching_mode}): '{original}' → '{matched}'")
