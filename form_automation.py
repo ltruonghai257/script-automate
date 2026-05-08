@@ -33,7 +33,7 @@ FIELD_MAP = {
     "Giới tính": {"type": "radio"},
     "SĐT": {"type": "textbox", "nth_textbox": 3},
     "Chỗ ở hiện tại ở TP.HCM": {"type": "textbox", "nth_textbox": 4},
-    "Xã/Phường": {"type": "searchable_combobox", "nth_combobox": 2},
+    "Xã/ Phường": {"type": "searchable_combobox", "nth_combobox": 2},
     "Nghề nghiệp": {"type": "searchable_combobox", "nth_combobox": 3},
     "Nơi công tác, học tập": {"type": "textbox", "nth_textbox": 5},
     "Thời gian bắt đầu làm việc/ học tập": {"type": "date_combobox", "nth_combobox": 4},
