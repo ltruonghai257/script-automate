@@ -19,14 +19,22 @@ load_dotenv()
 LOGIN_URL = "https://quanlyskcd.medinet.org.vn/account/login"
 SESSION_FILE = ".session/medinet_session.json"
 EXCEL_FILE = "data.xlsx"
+BDC_FORM_URL = "https://quanlyskcd.medinet.org.vn/nav_group/kskdk_thongtinkham/app/main/dynamicform/viewer/KSKDK_TTHC"
 
-# Field mapping: Excel column names → CSS selectors
-# TODO: Update selectors after inspecting actual Medinet form
+# Field mapping: Excel column names → form field config
+# Selectors use Playwright role-based nth-index (confirmed from live DOM)
 FIELD_MAP = {
-    "name": "#name-input",
-    "email": "#email-input",
-    "phone": "#phone-input",
-    "message": "#message-textarea"
+    "Ngày khám": {"type": "date_combobox", "nth_combobox": 0},
+    "Số CCCD": {"type": "textbox", "nth_textbox": 1},
+    "Họ và tên": {"type": "textbox", "nth_textbox": 2},
+    "Ngày sinh": {"type": "date_combobox", "nth_combobox": 1},
+    "Giới tính": {"type": "radio"},
+    "SĐT": {"type": "textbox", "nth_textbox": 3},
+    "Chỗ ở hiện tại ở TP.HCM": {"type": "textbox", "nth_textbox": 4},
+    "Xã/Phường": {"type": "searchable_combobox", "nth_combobox": 2},
+    "Nghề nghiệp": {"type": "searchable_combobox", "nth_combobox": 3},
+    "Nơi công tác, học tập": {"type": "textbox", "nth_textbox": 5},
+    "Thời gian bắt đầu làm việc/ học tập": {"type": "date_combobox", "nth_combobox": 4},
 }
 
 def get_credentials():
