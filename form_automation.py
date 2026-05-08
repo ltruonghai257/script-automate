@@ -235,9 +235,10 @@ async def fill_form_from_excel(page, row, field_map):
         row: Dictionary containing normalized form data from Excel (values are str or None)
         field_map: Dictionary mapping Excel columns to field config dicts
     """
-    # Pre-fill: ensure "Có CCCD không?" is set to "Có"
-    await page.get_by_role("radio", name="Có").click()
-    await HumanBehaviorSimulator.random_delay(200, 400)
+    # Pre-fill: ensure "Có CCCD không?" is set to "Có" only if CCCD is not null
+    if "Số CCCD" in row and row["Số CCCD"] is not None:
+        await page.get_by_role("radio", name="Có").click()
+        await HumanBehaviorSimulator.random_delay(200, 400)
 
     for excel_column, field_config in field_map.items():
         if excel_column in row and row[excel_column] is not None:
