@@ -191,8 +191,8 @@ async def navigate_to_bdc_form(page):
     await page.get_by_role("button", name="Nhập phiếu").click()
     await HumanBehaviorSimulator.random_delay(300, 600)
 
-    # Step 4: Click "Khám sức khỏe định kỳ" in dropdown
-    await page.get_by_role("link", name="Khám sức khỏe định kỳ").click()
+    # Step 4: Click "Khám sức khỏe định kỳ" in dropdown (use nth(1) to select second match)
+    await page.get_by_role("link", name="Khám sức khỏe định kỳ").nth(1).click()
     await page.wait_for_load_state("networkidle")
     await HumanBehaviorSimulator.random_delay(500, 1500)
 
