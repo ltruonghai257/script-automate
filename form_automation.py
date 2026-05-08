@@ -4,16 +4,15 @@ Playwright script to read from Excel and fill forms with human-like behavior.
 
 import asyncio
 import random
-import pandas as pd
-from playwright.async_api import async_playwright
-import time
 import os
-from dotenv import load_dotenv
 import getpass
-from pathlib import Path
 import re
-from thefuzz import fuzz
 import argparse
+from playwright.async_api import async_playwright
+from dotenv import load_dotenv
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 
 # Load environment variables
 load_dotenv()
@@ -84,8 +83,8 @@ def load_and_normalize_excel(filepath):
         "Lao động tự do", "Hưu trí", "Nội trợ"
     ]
 
-    def find_best_match(value, options):
-        """Find fuzzy match in options using thefuzz."""
+    def find_best_match(value, options, vectorizer):
+        """Find best match using TF-IDF vector similarity."""
         if not value:
             return value
         
@@ -95,19 +94,25 @@ def load_and_normalize_excel(filepath):
             if option.lower() == value_lower:
                 return option
         
-        # If no exact match, use fuzzy matching
-        best_match = None
-        best_score = 0
-        threshold = 70  # Minimum similarity score (0-100)
+        # Use TF-IDF vector similarity
+        try:
+            # Fit vectorizer on all texts
+            all_texts = [value] + options
+            tfidf_matrix = vectorizer.fit_transform(all_texts)
+            
+            # Get similarity scores
+            similarities = cosine_similarity(tfidf_matrix[0:1], tfidf_matrix[1:])[0]
+            
+            # Find best match
+            best_idx = similarities.argmax()
+            best_score = similarities[best_idx]
+            
+            # Use threshold of 0.3 (30% similarity for TF-IDF)
+            if best_score >= 0.3:
+                return options[best_idx]
+        except Exception as e:
+            print(f"  Vector similarity error: {e}")
         
-        for option in options:
-            score = fuzz.ratio(value.lower(), option.lower())
-            if score > best_score and score >= threshold:
-                best_score = score
-                best_match = option
-        
-        if best_match:
-            return best_match
         return value  # Return original if no good match found
 
     normalized_rows = []
@@ -136,10 +141,11 @@ def load_and_normalize_excel(filepath):
         if "SĐT" in normalized and normalized["SĐT"] and not normalized["SĐT"].startswith("0"):
             normalized["SĐT"] = "0" + normalized["SĐT"]
         
-        # Map Nghề nghiệp to exact dropdown value (case-insensitive)
+        # Map Nghề nghiệp to exact dropdown value using TF-IDF vector similarity
         if "Nghề nghiệp" in normalized and normalized["Nghề nghiệp"]:
             original = normalized["Nghề nghiệp"]
-            matched = find_best_match(original, NGHE_NGHIEP_OPTIONS)
+            vectorizer = TfidfVectorizer(analyzer='char_wb', ngram_range=(2, 3))
+            matched = find_best_match(original, NGHE_NGHIEP_OPTIONS, vectorizer)
             if matched != original:
                 print(f"  Mapping Nghề nghiệp: '{original}' → '{matched}'")
             normalized["Nghề nghiệp"] = matched
