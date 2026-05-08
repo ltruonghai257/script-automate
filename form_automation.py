@@ -20,6 +20,15 @@ LOGIN_URL = "https://quanlyskcd.medinet.org.vn/account/login"
 SESSION_FILE = ".session/medinet_session.json"
 EXCEL_FILE = "data.xlsx"
 
+# Field mapping: Excel column names → CSS selectors
+# TODO: Update selectors after inspecting actual Medinet form
+FIELD_MAP = {
+    "name": "#name-input",
+    "email": "#email-input",
+    "phone": "#phone-input",
+    "message": "#message-textarea"
+}
+
 def get_credentials():
     """Get credentials from .env or prompt user."""
     username = os.getenv("MEDINET_USERNAME")
@@ -156,16 +165,16 @@ async def ensure_authenticated(context, page):
         print("Session valid, skipping login")
 
 
-async def fill_form_from_excel(page, row, form_config):
+async def fill_form_from_excel(page, row, field_map):
     """
     Fill form fields based on Excel row data.
 
     Args:
         page: Playwright page object
         row: Dictionary containing normalized form data from Excel (values are str or None)
-        form_config: Dictionary mapping Excel columns to CSS selectors
+        field_map: Dictionary mapping Excel columns to CSS selectors
     """
-    for excel_column, selector in form_config.items():
+    for excel_column, selector in field_map.items():
         if excel_column in row and row[excel_column] is not None:
             value = row[excel_column]  # Already a string from normalization
             await HumanBehaviorSimulator.human_type(page, selector, value)
@@ -179,15 +188,7 @@ async def main():
     # Configuration
     EXCEL_FILE = "data.xlsx"  # Path to your Excel file
     TARGET_URL = "https://example.com/form"  # Your target URL
-    
-    # Map Excel column names to CSS selectors
-    FORM_CONFIG = {
-        "name": "#name-input",
-        "email": "#email-input",
-        "phone": "#phone-input",
-        "message": "#message-textarea"
-    }
-    
+
     # Load and normalize Excel data
     try:
         normalized_rows = load_and_normalize_excel(EXCEL_FILE)
@@ -228,7 +229,7 @@ async def main():
                 print(f"\nProcessing row {index + 1}/{len(normalized_rows)}")
                 
                 # Fill the form
-                await fill_form_from_excel(page, row, FORM_CONFIG)
+                await fill_form_from_excel(page, row, FIELD_MAP)
                 
                 # Submit form (adjust selector as needed)
                 await HumanBehaviorSimulator.human_click(page, 'button[type="submit"]')
