@@ -228,7 +228,15 @@ async def fill_field(page, field_name, field_config, value):
             await option.click()
             await HumanBehaviorSimulator.random_delay(200, 500)
         else:
-            print(f"  Warning: no dropdown match for '{value}' in {field_name}")
+            # No exact match, select first available option
+            first_option = page.get_by_role("option").first
+            if await first_option.count() > 0:
+                option_text = await first_option.text_content()
+                await first_option.click()
+                await HumanBehaviorSimulator.random_delay(200, 500)
+                print(f"  Selected first match '{option_text[:30]}...' for {field_name} (no exact match for '{value}')")
+            else:
+                print(f"  Warning: no dropdown options available for {field_name}")
 
 
 async def fill_form_from_excel(page, row, field_map):
