@@ -33,6 +33,38 @@ def get_credentials():
     return username, password
 
 
+def load_and_normalize_excel(filepath):
+    """Load Excel and normalize all values to strings/None."""
+    df = pd.read_excel(filepath)
+    
+    # Print columns for user verification
+    print(f"Discovered columns: {list(df.columns)}")
+    print(f"Loaded {len(df)} rows from {filepath}")
+    
+    normalized_rows = []
+    for index, row in df.iterrows():
+        normalized = {}
+        for col, value in row.items():
+            if pd.isna(value):
+                # NaN or empty cells → None
+                normalized[col] = None
+            elif isinstance(value, pd.Timestamp):
+                # Dates → dd/mm/yyyy strings
+                normalized[col] = value.strftime("%d/%m/%Y")
+            elif isinstance(value, (int, float)):
+                # Numbers → strings, strip .0 from whole numbers
+                normalized[col] = str(int(value)) if value == int(value) else str(value)
+            elif isinstance(value, bool):
+                # Booleans → "True"/"False" strings
+                normalized[col] = str(value)
+            else:
+                # Already string or other type
+                normalized[col] = str(value)
+        normalized_rows.append(normalized)
+    
+    return normalized_rows
+
+
 class HumanBehaviorSimulator:
     """Simulate human-like behavior to avoid detection."""
     
