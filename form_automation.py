@@ -350,8 +350,12 @@ async def fill_form_from_excel(page, row, field_map):
         field_map: Dictionary mapping Excel columns to field config dicts
     """
     # Pre-fill: ensure "Có CCCD không?" is set to "Có"
-    await page.get_by_role("radio", name="Có").click()
-    await HumanBehaviorSimulator.random_delay(200, 400)
+    try:
+        await page.get_by_role("radio", name="Có").click()
+        await HumanBehaviorSimulator.random_delay(200, 400)
+        print("  Filled Có CCCD không?: Có")
+    except Exception as e:
+        print(f"  ERROR filling radio button: {e}")
 
     for excel_column, field_config in field_map.items():
         if excel_column in row and row[excel_column] is not None:
