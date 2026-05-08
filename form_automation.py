@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
+from thefuzz import fuzz
 
 # Load environment variables
 load_dotenv()
@@ -84,7 +85,33 @@ def load_and_normalize_excel(filepath):
         "Lao động tự do", "Hưu trí", "Nội trợ"
     ]
 
-    def find_best_match(value, options, vectorizer):
+    def find_best_match_fuzzy(value, options):
+        """Find best match using fuzzy matching (thefuzz)."""
+        if not value:
+            return value
+        
+        # First try exact case-insensitive match
+        value_lower = value.lower()
+        for option in options:
+            if option.lower() == value_lower:
+                return option
+        
+        # Use fuzzy matching
+        best_match = None
+        best_score = 0
+        threshold = 70  # Minimum similarity score (0-100)
+        
+        for option in options:
+            score = fuzz.ratio(value.lower(), option.lower())
+            if score > best_score and score >= threshold:
+                best_score = score
+                best_match = option
+        
+        if best_match:
+            return best_match
+        return value  # Return original if no good match found
+
+    def find_best_match_vector(value, options, vectorizer):
         """Find best match using TF-IDF vector similarity."""
         if not value:
             return value
@@ -142,13 +169,19 @@ def load_and_normalize_excel(filepath):
         if "SĐT" in normalized and normalized["SĐT"] and not normalized["SĐT"].startswith("0"):
             normalized["SĐT"] = "0" + normalized["SĐT"]
         
-        # Map Nghề nghiệp to exact dropdown value using TF-IDF vector similarity
+        # Map Nghề nghiệp to exact dropdown value using selected matching mode
         if "Nghề nghiệp" in normalized and normalized["Nghề nghiệp"]:
             original = normalized["Nghề nghiệp"]
-            vectorizer = TfidfVectorizer(analyzer='char_wb', ngram_range=(2, 3))
-            matched = find_best_match(original, NGHE_NGHIEP_OPTIONS, vectorizer)
+            matching_mode = os.getenv("MATCHING_MODE", "vector").lower()  # Default to vector
+            
+            if matching_mode == "fuzzy":
+                matched = find_best_match_fuzzy(original, NGHE_NGHIEP_OPTIONS)
+            else:  # vector
+                vectorizer = TfidfVectorizer(analyzer='char_wb', ngram_range=(2, 3))
+                matched = find_best_match_vector(original, NGHE_NGHIEP_OPTIONS, vectorizer)
+            
             if matched != original:
-                print(f"  Mapping Nghề nghiệp: '{original}' → '{matched}'")
+                print(f"  Mapping Nghề nghiệp ({matching_mode}): '{original}' → '{matched}'")
             normalized["Nghề nghiệp"] = matched
         
         normalized_rows.append(normalized)
