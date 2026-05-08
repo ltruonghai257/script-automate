@@ -145,32 +145,56 @@ async def ensure_authenticated(context, page):
     """Ensure session is authenticated, login if needed."""
     # Create session directory
     Path(".session").mkdir(exist_ok=True)
-    
+
     # Navigate to a protected page to test session
     # Using login URL as test - if we're not redirected, session is valid
     await page.goto(LOGIN_URL)
     await page.wait_for_load_state("networkidle")
-    
+
     # Check if we're on the login page (session expired/absent)
     if "/account/login" in page.url:
         print("Session expired or absent, logging in...")
-        
+
         # Get credentials
         username, password = get_credentials()
-        
+
         # Perform login
         await page.fill('#mat-input-0', username)
         await page.fill('#mat-input-1', password)
         await page.click('button[type="submit"]')
-        
+
         # Wait for post-login navigation
         await page.wait_for_url("**/app/**", timeout=10000)
-        
+
         # Save authenticated state
         await context.storage_state(path=SESSION_FILE)
         print("Login successful, session saved")
     else:
         print("Session valid, skipping login")
+
+
+async def navigate_to_bdc_form(page):
+    """Navigate from post-login state to the BDC form."""
+    # Step 1: Click "KHÁM SỨC KHỎE ĐỊNH KỲ" on navbar
+    await page.get_by_role("menuitem", name="KHÁM SỨC KHỎE ĐỊNH KỲ").click()
+    await page.wait_for_load_state("networkidle")
+    await HumanBehaviorSimulator.random_delay(500, 1000)
+
+    # Step 2: Click "Danh Sách Khám Sức Khỏe Định Kỳ" link
+    await page.get_by_role("link", name="Danh Sách Khám Sức Khỏe Định Kỳ").click()
+    await page.wait_for_load_state("networkidle")
+    await HumanBehaviorSimulator.random_delay(500, 1000)
+
+    # Step 3: Click "Nhập phiếu" dropdown button
+    await page.get_by_role("button", name="Nhập phiếu").click()
+    await HumanBehaviorSimulator.random_delay(300, 600)
+
+    # Step 4: Click "Khám sức khỏe định kỳ" in dropdown
+    await page.get_by_role("link", name="Khám sức khỏe định kỳ").click()
+    await page.wait_for_load_state("networkidle")
+    await HumanBehaviorSimulator.random_delay(500, 1500)
+
+    print("Navigated to BDC form")
 
 
 async def fill_form_from_excel(page, row, field_map):
