@@ -1,0 +1,147 @@
+<!-- GSD:project-start source:PROJECT.md -->
+## Project
+
+**Medinet Form Automation**
+
+A Playwright-based automation script that reads patient records from an Excel file and fills them into the Medinet medical management system (https://quanlyskcd.medinet.org.vn/account/login) with human-like behavior to avoid detection. Each Excel row becomes one patient record — the script logs in, fills the form, saves, creates another, and repeats until all rows are processed.
+
+**Core Value:** Eliminate manual patient record entry by automating form filling from Excel, saving hours of repetitive data entry work.
+
+### Constraints
+
+- **Tech stack**: Python 3.x, Playwright, Pandas, OpenPyXL (already in requirements.txt)
+- **Browser**: Chromium via Playwright
+- **Visibility**: Non-headless mode for monitoring and debugging
+- **Pacing**: Must use human-like delays to avoid bot detection
+<!-- GSD:project-end -->
+
+<!-- GSD:stack-start source:codebase/STACK.md -->
+## Technology Stack
+
+## Core Technologies
+- **Python 3.x**: Primary programming language
+- **Playwright 1.48.0+**: Browser automation framework for form filling
+- **Pandas 2.2.0+**: Data manipulation and Excel file reading
+- **OpenPyXL 3.1.2+**: Excel file format support for Pandas
+## Browser Automation
+- **Chromium**: Browser engine used by Playwright
+- **Async/Await**: Asynchronous programming model for concurrent operations
+## Data Processing
+- **Excel (XLSX)**: Input data format for form automation
+- **Pandas DataFrame**: In-memory data structure for row iteration
+## Development Environment
+- **Virtual Environment (.venv)**: Python dependency isolation
+- **pip**: Package management (via requirements.txt)
+## External Services
+- **Target Web Forms**: External websites/forms to be automated (configurable URL)
+<!-- GSD:stack-end -->
+
+<!-- GSD:conventions-start source:CONVENTIONS.md -->
+## Conventions
+
+## Naming Conventions
+### Variables and Functions
+- **snake_case**: `excel_column`, `form_config`, `random_delay`
+- **UPPER_CASE for constants**: `EXCEL_FILE`, `TARGET_URL`, `FORM_CONFIG`
+- **PascalCase for classes**: `HumanBehaviorSimulator`
+### File Naming
+- **snake_case**: `form_automation.py`, `requirements.txt`
+## Code Style
+### Imports
+- Standard library imports first: `asyncio`, `random`, `time`
+- Third-party imports second: `pandas`, `playwright.async_api`
+- Grouped logically with blank lines between groups
+### Class Structure
+- Docstring at class level
+- Static methods with `@staticmethod` decorator
+- Methods have docstrings
+- No instance methods or attributes
+### Function Documentation
+- Docstrings for all functions and classes
+- Triple-quoted strings
+- Args documented where applicable
+- No return type annotations
+### Spacing and Formatting
+- 4-space indentation
+- Blank lines between functions (2 lines)
+- Blank lines between class methods (1 line)
+- Trailing whitespace present (line 143)
+## Type System
+- **No type hints**: No function signatures with type annotations
+- **No mypy compatibility**: No static type checking
+- **Runtime typing**: Uses `pd.notna()` for type checks
+## Error Handling
+- **Try-except blocks**: Used for Excel reading and automation
+- **Print-based logging**: No logging framework
+- **Generic exceptions**: Catches `Exception` broadly
+- **No custom exceptions**: No defined exception classes
+## Async Patterns
+- **async/await**: Consistent use for Playwright operations
+- **asyncio.run()**: Entry point for async execution
+- **No async generators**: No async iteration patterns
+## Comments
+- **Docstrings present**: For classes and functions
+- **No inline comments**: Minimal inline explanations
+- **No TODO markers**: No future work markers
+## Constants Configuration
+- **Hardcoded in main()**: Constants defined at function scope
+- **No external config**: No .env or config files
+- **No config validation**: No checks for missing config
+<!-- GSD:conventions-end -->
+
+<!-- GSD:architecture-start source:ARCHITECTURE.md -->
+## Architecture
+
+## System Type
+## Architectural Pattern
+### Procedural with Class Helpers
+- Main logic in `main()` async function
+- Helper class `HumanBehaviorSimulator` for behavior simulation
+- No dependency injection or inversion of control
+- Direct function calls and class static methods
+## Component Structure
+```
+```
+## Data Flow
+## Concurrency Model
+- **Async/Await**: Single-threaded async execution
+- **No parallelism**: Sequential row processing
+- **Browser automation**: Async Playwright API calls
+## Error Handling
+- **Try-except blocks**: Around Excel reading and automation loop
+- **Basic logging**: Print statements for progress and errors
+- **No structured logging**: No logging framework
+- **No retry logic**: Fail-fast on errors
+## State Management
+- **No persistent state**: All state in-memory
+- **No database**: Excel is source of truth
+- **No session storage**: Each run is independent
+<!-- GSD:architecture-end -->
+
+<!-- GSD:skills-start source:skills/ -->
+## Project Skills
+
+No project skills found. Add skills to any of: `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.github/skills/`, or `.codex/skills/` with a `SKILL.md` index file.
+<!-- GSD:skills-end -->
+
+<!-- GSD:workflow-start source:GSD defaults -->
+## GSD Workflow Enforcement
+
+Before using Edit, Write, or other file-changing tools, start work through a GSD command so planning artifacts and execution context stay in sync.
+
+Use these entry points:
+- `/gsd-quick` for small fixes, doc updates, and ad-hoc tasks
+- `/gsd-debug` for investigation and bug fixing
+- `/gsd-execute-phase` for planned phase work
+
+Do not make direct repo edits outside a GSD workflow unless the user explicitly asks to bypass it.
+<!-- GSD:workflow-end -->
+
+
+
+<!-- GSD:profile-start -->
+## Developer Profile
+
+> Profile not yet configured. Run `/gsd-profile-user` to generate your developer profile.
+> This section is managed by `generate-claude-profile` -- do not edit manually.
+<!-- GSD:profile-end -->
