@@ -155,8 +155,8 @@ async def ensure_authenticated(context, page):
         await page.fill('#mat-input-1', password)
         await page.click('button[type="submit"]')
         
-        # Wait for post-login navigation (adjust URL pattern based on actual redirect)
-        await page.wait_for_url("**/dashboard**", timeout=10000)  # Adjust expected URL
+        # Wait for post-login navigation
+        await page.wait_for_url("**/app/**", timeout=10000)
         
         # Save authenticated state
         await context.storage_state(path=SESSION_FILE)
