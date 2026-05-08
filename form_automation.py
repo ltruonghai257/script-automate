@@ -245,6 +245,24 @@ async def fill_form_from_excel(page, row, field_map):
             print(f"  Filled {excel_column}: {value}")
 
 
+async def save_and_create_new(page):
+    """Save current record and create a new blank form."""
+    # Human-like delay before save (D-12: most important around save actions)
+    await HumanBehaviorSimulator.random_delay(1000, 2000)
+
+    # Click "Lưu thay đổi" (Save)
+    await page.get_by_role("button", name="Lưu thay đổi").click()
+
+    # Wait for save to complete
+    await page.wait_for_load_state("networkidle")
+    await HumanBehaviorSimulator.random_delay(1000, 2000)
+
+    # Click "Thêm mới phiếu" (Add New)
+    await page.get_by_role("button", name="Thêm mới phiếu").click()
+    await page.wait_for_load_state("networkidle")
+    await HumanBehaviorSimulator.random_delay(1000, 2000)
+
+
 async def main():
     # Load session state if exists
     storage_state = SESSION_FILE if os.path.exists(SESSION_FILE) else None
