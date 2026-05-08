@@ -84,6 +84,13 @@ def load_and_normalize_excel(filepath):
             else:
                 # Already string or other type
                 normalized[col] = str(value)
+        
+        # Add leading zero to Số CCCD and SĐT if missing
+        if "Số CCCD" in normalized and normalized["Số CCCD"] and not normalized["Số CCCD"].startswith("0"):
+            normalized["Số CCCD"] = "0" + normalized["Số CCCD"]
+        if "SĐT" in normalized and normalized["SĐT"] and not normalized["SĐT"].startswith("0"):
+            normalized["SĐT"] = "0" + normalized["SĐT"]
+        
         normalized_rows.append(normalized)
 
     return normalized_rows
