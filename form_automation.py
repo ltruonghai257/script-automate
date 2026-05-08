@@ -150,10 +150,10 @@ async def ensure_authenticated(context, page):
         # Get credentials
         username, password = get_credentials()
         
-        # Perform login (selectors will need adjustment based on actual form)
-        await page.fill('input[name="username"]', username)  # Adjust selector after inspecting page
-        await page.fill('input[name="password"]', password)  # Adjust selector after inspecting page
-        await page.click('button[type="submit"]')  # Adjust selector after inspecting page
+        # Perform login
+        await page.fill('#mat-input-0', username)
+        await page.fill('#mat-input-1', password)
+        await page.click('button[type="submit"]')
         
         # Wait for post-login navigation (adjust URL pattern based on actual redirect)
         await page.wait_for_url("**/dashboard**", timeout=10000)  # Adjust expected URL
