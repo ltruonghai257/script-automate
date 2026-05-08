@@ -92,6 +92,38 @@ class HumanBehaviorSimulator:
         await HumanBehaviorSimulator.random_delay(100, 300)
 
 
+async def ensure_authenticated(context, page):
+    """Ensure session is authenticated, login if needed."""
+    # Create session directory
+    Path(".session").mkdir(exist_ok=True)
+    
+    # Navigate to a protected page to test session
+    # Using login URL as test - if we're not redirected, session is valid
+    await page.goto(LOGIN_URL)
+    await page.wait_for_load_state("networkidle")
+    
+    # Check if we're on the login page (session expired/absent)
+    if "/account/login" in page.url:
+        print("Session expired or absent, logging in...")
+        
+        # Get credentials
+        username, password = get_credentials()
+        
+        # Perform login (selectors will need adjustment based on actual form)
+        await page.fill('input[name="username"]', username)  # Adjust selector after inspecting page
+        await page.fill('input[name="password"]', password)  # Adjust selector after inspecting page
+        await page.click('button[type="submit"]')  # Adjust selector after inspecting page
+        
+        # Wait for post-login navigation (adjust URL pattern based on actual redirect)
+        await page.wait_for_url("**/dashboard**", timeout=10000)  # Adjust expected URL
+        
+        # Save authenticated state
+        await context.storage_state(path=SESSION_FILE)
+        print("Login successful, session saved")
+    else:
+        print("Session valid, skipping login")
+
+
 async def fill_form_from_excel(page, row, form_config):
     """
     Fill form fields based on Excel row data.
@@ -109,6 +141,9 @@ async def fill_form_from_excel(page, row, form_config):
 
 
 async def main():
+    # Load session state if exists
+    storage_state = SESSION_FILE if os.path.exists(SESSION_FILE) else None
+
     # Configuration
     EXCEL_FILE = "data.xlsx"  # Path to your Excel file
     TARGET_URL = "https://example.com/form"  # Your target URL
@@ -141,11 +176,15 @@ async def main():
         )
         
         context = await browser.new_context(
+            storage_state=storage_state,
             viewport={'width': 1920, 'height': 1080},
             user_agent='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
         )
         
         page = await context.new_page()
+        
+        # Ensure we're authenticated before proceeding
+        await ensure_authenticated(context, page)
         
         try:
             # Navigate to target URL
