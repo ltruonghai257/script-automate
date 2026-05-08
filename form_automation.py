@@ -382,11 +382,15 @@ async def save_and_create_new(page):
     """Save current record and create a new blank form."""
     # Click "Lưu thay đổi" (Save)
     await page.get_by_role("button", name="Lưu thay đổi").click()
+    
+    # Wait for save to complete - wait for button to be re-enabled or success message
     await page.wait_for_load_state("networkidle")
+    await HumanBehaviorSimulator.random_delay(500, 1000)
 
     # Click "Thêm mới phiếu" (Add New)
     await page.get_by_role("button", name="Thêm mới phiếu").click()
     await page.wait_for_load_state("networkidle")
+    await HumanBehaviorSimulator.random_delay(500, 1000)
 
 
 async def dry_run_discover(page):
@@ -466,6 +470,7 @@ async def main():
                     # Last row: save only, no create-new
                     await page.get_by_role("button", name="Lưu thay đổi").click()
                     await page.wait_for_load_state("networkidle")
+                    await HumanBehaviorSimulator.random_delay(500, 1000)
                     print(f"[{row_num}/{total}] Last row saved ✓")
 
             print(f"\nAll {total} rows processed successfully!")
