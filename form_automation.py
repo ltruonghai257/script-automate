@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 import getpass
 from pathlib import Path
 import re
+from thefuzz import fuzz
 import argparse
 
 # Load environment variables
@@ -84,14 +85,30 @@ def load_and_normalize_excel(filepath):
     ]
 
     def find_best_match(value, options):
-        """Find case-insensitive match in options."""
+        """Find fuzzy match in options using thefuzz."""
         if not value:
             return value
+        
+        # First try exact case-insensitive match
         value_lower = value.lower()
         for option in options:
             if option.lower() == value_lower:
                 return option
-        return value  # Return original if no match
+        
+        # If no exact match, use fuzzy matching
+        best_match = None
+        best_score = 0
+        threshold = 70  # Minimum similarity score (0-100)
+        
+        for option in options:
+            score = fuzz.ratio(value.lower(), option.lower())
+            if score > best_score and score >= threshold:
+                best_score = score
+                best_match = option
+        
+        if best_match:
+            return best_match
+        return value  # Return original if no good match found
 
     normalized_rows = []
     for index, row in df.iterrows():
