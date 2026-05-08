@@ -55,11 +55,11 @@ def get_credentials():
 def load_and_normalize_excel(filepath):
     """Load Excel and normalize all values to strings/None."""
     df = pd.read_excel(filepath)
-    
+
     # Print columns for user verification
     print(f"Discovered columns: {list(df.columns)}")
     print(f"Loaded {len(df)} rows from {filepath}")
-    
+
     normalized_rows = []
     for index, row in df.iterrows():
         normalized = {}
@@ -71,8 +71,13 @@ def load_and_normalize_excel(filepath):
                 # Dates → dd/mm/yyyy strings
                 normalized[col] = value.strftime("%d/%m/%Y")
             elif isinstance(value, (int, float)):
-                # Numbers → strings, strip .0 from whole numbers
-                normalized[col] = str(int(value)) if value == int(value) else str(value)
+                # Numbers → strings, but preserve leading zeros for CCCD and SĐT
+                if col in ["Số CCCD", "SĐT"]:
+                    # Keep as string with leading zeros
+                    normalized[col] = str(value)
+                else:
+                    # Strip .0 from whole numbers for other numeric fields
+                    normalized[col] = str(int(value)) if value == int(value) else str(value)
             elif isinstance(value, bool):
                 # Booleans → "True"/"False" strings
                 normalized[col] = str(value)
@@ -80,7 +85,7 @@ def load_and_normalize_excel(filepath):
                 # Already string or other type
                 normalized[col] = str(value)
         normalized_rows.append(normalized)
-    
+
     return normalized_rows
 
 
