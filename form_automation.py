@@ -8,6 +8,7 @@ import os
 import getpass
 import re
 import argparse
+from pathlib import Path
 from playwright.async_api import async_playwright
 from dotenv import load_dotenv
 import pandas as pd
