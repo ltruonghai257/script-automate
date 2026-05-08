@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 import getpass
 from pathlib import Path
 import re
+import argparse
 
 # Load environment variables
 load_dotenv()
@@ -263,76 +264,91 @@ async def save_and_create_new(page):
     await HumanBehaviorSimulator.random_delay(1000, 2000)
 
 
+async def dry_run_discover(page):
+    """List all visible form fields for mapping verification."""
+    print("\n=== DRY RUN: Form Field Discovery ===\n")
+    inputs = await page.query_selector_all("input, select, textarea")
+    for i, el in enumerate(inputs):
+        tag = await el.evaluate("el => el.tagName.toLowerCase()")
+        itype = await el.get_attribute("type") or ""
+        name = await el.get_attribute("name") or ""
+        eid = await el.get_attribute("id") or ""
+        placeholder = await el.get_attribute("placeholder") or ""
+        print(f"  [{i+1}] <{tag} type='{itype}'> id='{eid}' name='{name}' placeholder='{placeholder}'")
+    print(f"\nTotal: {len(inputs)} fields")
+    print("=== END DRY RUN ===\n")
+
+
 async def main():
+    parser = argparse.ArgumentParser(description="Medinet BDC form automation")
+    parser.add_argument("--dry-run", action="store_true", help="Navigate to form and list fields without filling")
+    args = parser.parse_args()
+
     # Load session state if exists
     storage_state = SESSION_FILE if os.path.exists(SESSION_FILE) else None
 
-    # Configuration
-    EXCEL_FILE = "data.xlsx"  # Path to your Excel file
-    TARGET_URL = "https://example.com/form"  # Your target URL
+    # Load and normalize Excel data (skip for dry-run)
+    normalized_rows = []
+    if not args.dry_run:
+        try:
+            normalized_rows = load_and_normalize_excel(EXCEL_FILE)
+        except Exception as e:
+            print(f"Error reading Excel file: {e}")
+            return
 
-    # Load and normalize Excel data
-    try:
-        normalized_rows = load_and_normalize_excel(EXCEL_FILE)
-    except Exception as e:
-        print(f"Error reading Excel file: {e}")
-        return
-    
     async with async_playwright() as p:
-        # Launch browser with stealth settings
         browser = await p.chromium.launch(
-            headless=False,  # Set to True for headless mode
+            headless=False,
             args=[
                 '--disable-blink-features=AutomationControlled',
                 '--no-sandbox',
                 '--disable-setuid-sandbox'
             ]
         )
-        
+
         context = await browser.new_context(
             storage_state=storage_state,
             viewport={'width': 1920, 'height': 1080},
             user_agent='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
         )
-        
+
         page = await context.new_page()
-        
-        # Ensure we're authenticated before proceeding
+
+        # Authenticate and navigate to BDC form
         await ensure_authenticated(context, page)
-        
+        await navigate_to_bdc_form(page)
+
         try:
-            # Navigate to target URL
-            await page.goto(TARGET_URL)
-            print(f"Navigated to {TARGET_URL}")
-            await HumanBehaviorSimulator.random_delay(1000, 3000)
-            
-            # Process each row from Excel
+            if args.dry_run:
+                await dry_run_discover(page)
+                return
+
+            # Process each row sequentially (WORK-01)
+            total = len(normalized_rows)
             for index, row in enumerate(normalized_rows):
-                print(f"\nProcessing row {index + 1}/{len(normalized_rows)}")
-                
-                # Fill the form
+                row_num = index + 1
+                print(f"\n[{row_num}/{total}] Processing row...")
+
+                # Fill all mapped fields
                 await fill_form_from_excel(page, row, FIELD_MAP)
-                
-                # Submit form (adjust selector as needed)
-                await HumanBehaviorSimulator.human_click(page, 'button[type="submit"]')
-                
-                # Wait for submission and random delay before next
-                await HumanBehaviorSimulator.random_delay(2000, 5000)
-                
-                # If you need to navigate back or to a new form:
-                # await page.goto(TARGET_URL)
-                # HumanBehaviorSimulator.random_delay(1000, 3000)
-                
-                print(f"Completed row {index + 1}")
-                
-                # Optional: Add longer delay between submissions
-                await HumanBehaviorSimulator.random_delay(5000, 10000)
-            
-            print("\nAll rows processed successfully!")
-            
+
+                # Save record
+                if row_num < total:
+                    # Save and create new blank form (WORK-02)
+                    await save_and_create_new(page)
+                    print(f"[{row_num}/{total}] Row saved, new form opened ✓")
+                else:
+                    # Last row: save only, no create-new
+                    await HumanBehaviorSimulator.random_delay(1000, 2000)
+                    await page.get_by_role("button", name="Lưu thay đổi").click()
+                    await page.wait_for_load_state("networkidle")
+                    print(f"[{row_num}/{total}] Last row saved ✓")
+
+            print(f"\nAll {total} rows processed successfully!")
+
         except Exception as e:
             print(f"Error during automation: {e}")
-        
+
         finally:
             await browser.close()
 
