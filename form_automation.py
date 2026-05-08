@@ -472,6 +472,10 @@ async def main():
                     await page.wait_for_load_state("networkidle")
                     await HumanBehaviorSimulator.random_delay(500, 1000)
                     print(f"[{row_num}/{total}] Last row saved ✓")
+                    
+                    # Wait before closing browser to verify last save
+                    print("  Waiting to verify last save...")
+                    await HumanBehaviorSimulator.random_delay(2000, 3000)
 
             print(f"\nAll {total} rows processed successfully!")
 
