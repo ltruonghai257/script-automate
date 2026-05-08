@@ -11,6 +11,7 @@ import os
 from dotenv import load_dotenv
 import getpass
 from pathlib import Path
+import re
 
 # Load environment variables
 load_dotenv()
@@ -197,6 +198,33 @@ async def navigate_to_bdc_form(page):
     print("Navigated to BDC form")
 
 
+async def fill_field(page, field_name, field_config, value):
+    """Fill a single form field based on its type."""
+    ftype = field_config["type"]
+
+    if ftype == "textbox":
+        el = page.get_by_role("textbox").nth(field_config["nth_textbox"])
+        await el.fill(value)
+        await HumanBehaviorSimulator.random_delay(200, 500)
+    elif ftype == "date_combobox":
+        el = page.get_by_role("combobox").nth(field_config["nth_combobox"])
+        await el.fill(value)
+        await HumanBehaviorSimulator.random_delay(200, 500)
+    elif ftype == "radio":
+        await page.get_by_role("radio", name=value).click()
+        await HumanBehaviorSimulator.random_delay(300, 600)
+    elif ftype == "searchable_combobox":
+        el = page.get_by_role("combobox").nth(field_config["nth_combobox"])
+        await el.fill(value)
+        await asyncio.sleep(0.5)  # Wait for dropdown to filter
+        option = page.get_by_role("option").filter(has_text=value).first
+        if await option.count() > 0:
+            await option.click()
+            await HumanBehaviorSimulator.random_delay(200, 500)
+        else:
+            print(f"  Warning: no dropdown match for '{value}' in {field_name}")
+
+
 async def fill_form_from_excel(page, row, field_map):
     """
     Fill form fields based on Excel row data.
@@ -204,13 +232,17 @@ async def fill_form_from_excel(page, row, field_map):
     Args:
         page: Playwright page object
         row: Dictionary containing normalized form data from Excel (values are str or None)
-        field_map: Dictionary mapping Excel columns to CSS selectors
+        field_map: Dictionary mapping Excel columns to field config dicts
     """
-    for excel_column, selector in field_map.items():
+    # Pre-fill: ensure "Có CCCD không?" is set to "Có"
+    await page.get_by_role("radio", name="Có").click()
+    await HumanBehaviorSimulator.random_delay(200, 400)
+
+    for excel_column, field_config in field_map.items():
         if excel_column in row and row[excel_column] is not None:
-            value = row[excel_column]  # Already a string from normalization
-            await HumanBehaviorSimulator.human_type(page, selector, value)
-            print(f"Filled {excel_column}: {value}")
+            value = row[excel_column]
+            await fill_field(page, excel_column, field_config, value)
+            print(f"  Filled {excel_column}: {value}")
 
 
 async def main():
