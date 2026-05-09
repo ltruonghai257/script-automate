@@ -795,6 +795,7 @@ async def main():
             for index, row in enumerate(normalized_rows[start_index:], start=start_index):
                 row_num = index + 1
                 cccd = row.get("Số CCCD")
+                patient_name = row.get("Họ và tên", "Unknown")
                 
                 # Check if already submitted
                 if cccd and SubmissionLogger.is_submitted(cccd, submitted_cccds):
@@ -802,79 +803,103 @@ async def main():
                     skipped += 1
                     continue
                 
-                print(f"\n[{row_num}/{total}] Processing row...")
+                print(f"\n[{row_num}/{total}] Processing row: {patient_name}...")
 
-                # Fill all mapped fields
-                await fill_form_from_excel(page, row, FIELD_MAP)
+                try:
+                    # Fill all mapped fields with retry
+                    await execute_with_retry(lambda: fill_form_from_excel(page, row, FIELD_MAP))
 
-                # Save record
-                if row_num < total:
-                    # Save and create new blank form
-                    success, errors = await save_and_create_new(page)
-                    
-                    if success:
-                        print(f"[{row_num}/{total}] Row saved, new form opened ✓")
-                        # Log CCCD as submitted after successful save
-                        if cccd:
-                            SubmissionLogger.add_submitted(cccd)
-                            submitted_cccds.add(cccd)
-                            # Remove from failed records if rerunning
-                            if args.rerun_failed:
-                                ValidationErrorLogger.remove_failed_record(cccd)
+                    # Save record
+                    if row_num < total:
+                        # Save and create new blank form with retry
+                        success, errors = await execute_with_retry(lambda: save_and_create_new(page))
                         
-                        # Save progress
-                        tracker.save_successful_index(index)
+                        if success:
+                            print(f"[{row_num}/{total}] Row saved, new form opened ✓")
+                            # Log CCCD as submitted after successful save
+                            if cccd:
+                                SubmissionLogger.add_submitted(cccd)
+                                submitted_cccds.add(cccd)
+                                # Remove from failed records if rerunning
+                                if args.rerun_failed:
+                                    ValidationErrorLogger.remove_failed_record(cccd)
+                            
+                            # Save progress
+                            tracker.save_successful_index(index)
+                        else:
+                            print(f"[{row_num}/{total}] VALIDATION FAILED - skipping row")
+                            print(f"  Errors: {'; '.join(errors)}")
+                            ValidationErrorLogger.log_validation_error(cccd, row_num, errors, row)
+                            validation_failed += 1
+                            
+                            # Clear form for next row by clicking "Thêm mới phiếu" to get blank form
+                            await page.get_by_role("button", name="Thêm mới phiếu").click()
+                            await page.wait_for_load_state("networkidle")
+                            await HumanBehaviorSimulator.random_delay(500, 1000)
                     else:
-                        print(f"[{row_num}/{total}] VALIDATION FAILED - skipping row")
-                        print(f"  Errors: {'; '.join(errors)}")
-                        ValidationErrorLogger.log_validation_error(cccd, row_num, errors, row)
-                        validation_failed += 1
+                        # Last row: save only, no create-new
+                        async def last_row_save():
+                            await page.get_by_role("button", name="Lưu thay đổi").click()
+                            await page.wait_for_load_state("networkidle")
+                            await HumanBehaviorSimulator.random_delay(1000, 2000)
+                            try:
+                                await page.wait_for_selector('.dx-loadpanel, .dx-overlay, .loading', state='hidden', timeout=5000)
+                            except:
+                                pass
+                            await HumanBehaviorSimulator.random_delay(500, 1000)
+                            return await check_validation_errors(page)
+
+                        has_errors, errors = await execute_with_retry(last_row_save)
                         
-                        # Clear form for next row by clicking "Thêm mới phiếu" to get blank form
-                        await page.get_by_role("button", name="Thêm mới phiếu").click()
-                        await page.wait_for_load_state("networkidle")
-                        await HumanBehaviorSimulator.random_delay(500, 1000)
-                else:
-                    # Last row: save only, no create-new
-                    await page.get_by_role("button", name="Lưu thay đổi").click()
-                    await page.wait_for_load_state("networkidle")
+                        if has_errors:
+                            print(f"[{row_num}/{total}] Last row VALIDATION FAILED")
+                            print(f"  Errors: {'; '.join(errors)}")
+                            ValidationErrorLogger.log_validation_error(cccd, row_num, errors, row)
+                            validation_failed += 1
+                        else:
+                            print(f"[{row_num}/{total}] Last row saved ✓")
+                            # Log CCCD as submitted after successful save
+                            if cccd:
+                                SubmissionLogger.add_submitted(cccd)
+                                submitted_cccds.add(cccd)
+                                # Remove from failed records if rerunning
+                                if args.rerun_failed:
+                                    ValidationErrorLogger.remove_failed_record(cccd)
+                            
+                            # Save progress
+                            tracker.save_successful_index(index)
+                        
+                        # Wait before closing browser to verify last save
+                        print("  Waiting to verify last save...")
+                        await HumanBehaviorSimulator.random_delay(2000, 3000)
+                except Exception as e:
+                    # Capture screenshot on failure
+                    screenshot_path = await capture_failure_screenshot(page, index)
                     
-                    # Additional wait to ensure page refresh completes
-                    await HumanBehaviorSimulator.random_delay(1000, 2000)
+                    # Log failure to progress tracker
+                    tracker.log_failure(
+                        index, 
+                        patient_name, 
+                        str(e), 
+                        status="Automation Error", 
+                        screenshot_path=screenshot_path
+                    )
                     
-                    # Wait for any loading indicators to disappear
+                    print(f"[{row_num}/{total}] AUTOMATION ERROR: {e}")
+                    print(f"  Screenshot saved to: {screenshot_path}")
+                    
+                    # Decide if error is terminal
+                    if "target closed" in str(e).lower() or "browser has been closed" in str(e).lower():
+                        print("Terminal error encountered. Stopping.")
+                        raise e
+                    
+                    # Attempt to recover for next row
                     try:
-                        await page.wait_for_selector('.dx-loadpanel, .dx-overlay, .loading', state='hidden', timeout=5000)
-                    except:
-                        pass  # If no loading indicators found, continue
-                    
-                    # Final wait for page to stabilize
-                    await HumanBehaviorSimulator.random_delay(500, 1000)
-                    
-                    # Check for validation errors on last row
-                    has_errors, errors = await check_validation_errors(page)
-                    
-                    if has_errors:
-                        print(f"[{row_num}/{total}] Last row VALIDATION FAILED")
-                        print(f"  Errors: {'; '.join(errors)}")
-                        ValidationErrorLogger.log_validation_error(cccd, row_num, errors, row)
-                        validation_failed += 1
-                    else:
-                        print(f"[{row_num}/{total}] Last row saved ✓")
-                        # Log CCCD as submitted after successful save
-                        if cccd:
-                            SubmissionLogger.add_submitted(cccd)
-                            submitted_cccds.add(cccd)
-                            # Remove from failed records if rerunning
-                            if args.rerun_failed:
-                                ValidationErrorLogger.remove_failed_record(cccd)
-                        
-                        # Save progress
-                        tracker.save_successful_index(index)
-                    
-                    # Wait before closing browser to verify last save
-                    print("  Waiting to verify last save...")
-                    await HumanBehaviorSimulator.random_delay(2000, 3000)
+                        print("Attempting to recover for next row...")
+                        await navigate_to_bdc_form(page)
+                    except Exception as recovery_error:
+                        print(f"Recovery failed: {recovery_error}. Stopping.")
+                        raise e
 
             print(f"\nAll {total} rows processed! (Success: {total - skipped - validation_failed}, Skipped: {skipped}, Validation Failed: {validation_failed})")
             if args.rerun_failed:
