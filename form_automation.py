@@ -8,6 +8,8 @@ import os
 import getpass
 import re
 import argparse
+import json
+import tempfile
 from pathlib import Path
 from playwright.async_api import async_playwright
 from dotenv import load_dotenv
@@ -22,9 +24,10 @@ load_dotenv()
 # Configuration constants
 LOGIN_URL = "https://quanlyskcd.medinet.org.vn/account/login"
 SESSION_FILE = ".session/medinet_session.json"
-EXCEL_FILE = "data.xlsx"
+EXCEL_FILE = os.getenv("EXCEL_FILE", "data.xlsx")
 BDC_FORM_URL = "https://quanlyskcd.medinet.org.vn/nav_group/kskdk_thongtinkham/app/main/dynamicform/viewer/KSKDK_TTHC"
 SUBMITTED_LOG_FILE = ".session/submitted_cccd.txt"
+VALIDATION_ERROR_LOG_FILE = ".session/validation_errors.json"
 
 # Field mapping: Excel column names → form field config
 # Selectors use Playwright role-based nth-index (confirmed from live DOM)
@@ -234,6 +237,179 @@ class SubmissionLogger:
             print(f"  Warning: Could not log submitted CCCD: {e}")
 
 
+class ProgressTracker:
+    """Track progress of the automation run to allow resuming."""
+    
+    PROGRESS_FILE = ".session/progress.json"
+    
+    @staticmethod
+    def load_state():
+        """Load progress state from JSON file."""
+        try:
+            if os.path.exists(ProgressTracker.PROGRESS_FILE):
+                with open(ProgressTracker.PROGRESS_FILE, 'r', encoding='utf-8') as f:
+                    state = json.load(f)
+                    if isinstance(state, dict) and "last_successful_index" in state:
+                        return state
+        except Exception as e:
+            print(f"Warning: Could not load progress state: {e}")
+        
+        return {"last_successful_index": -1, "failures": []}
+    
+    @staticmethod
+    def save_successful_index(index):
+        """Update last successful index in progress state."""
+        state = ProgressTracker.load_state()
+        state["last_successful_index"] = index
+        ProgressTracker.save_state_atomic(state)
+    
+    @staticmethod
+    def log_failure(index, patient_name, error, status="Error", screenshot_path=None):
+        """Log a failure entry to progress state."""
+        state = ProgressTracker.load_state()
+        
+        failure_entry = {
+            "index": index,
+            "patient_name": patient_name,
+            "error": str(error),
+            "status": status,
+            "timestamp": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "screenshot_path": screenshot_path
+        }
+        
+        state["failures"].append(failure_entry)
+        ProgressTracker.save_state_atomic(state)
+        print(f"  Logged {status} for row {index}: {patient_name}")
+    
+    @staticmethod
+    def save_state_atomic(data):
+        """Save state to JSON file atomically to prevent corruption."""
+        try:
+            Path(".session").mkdir(exist_ok=True)
+            
+            # Write to a temporary file in the same directory
+            session_dir = os.path.dirname(ProgressTracker.PROGRESS_FILE)
+            with tempfile.NamedTemporaryFile('w', dir=session_dir, delete=False, encoding='utf-8') as tf:
+                json.dump(data, tf, ensure_ascii=False, indent=2)
+                tempname = tf.name
+            
+            # Atomically replace the old file with the new one
+            os.replace(tempname, ProgressTracker.PROGRESS_FILE)
+        except Exception as e:
+            print(f"  Warning: Could not save progress state: {e}")
+
+
+class ValidationErrorLogger:
+    """Track validation errors for failed submissions in JSON format."""
+    
+    @staticmethod
+    def log_validation_error(cccd, row_num, errors, row_data=None):
+        """
+        Log validation errors for a failed submission.
+        
+        Args:
+            cccd: The CCCD number
+            row_num: The row number in the Excel file
+            errors: List of validation error messages
+            row_data: Optional dictionary of the row data for rerun
+        """
+        try:
+            Path(".session").mkdir(exist_ok=True)
+            
+            # Load existing errors
+            failed_records = []
+            if os.path.exists(VALIDATION_ERROR_LOG_FILE):
+                try:
+                    with open(VALIDATION_ERROR_LOG_FILE, 'r', encoding='utf-8') as f:
+                        failed_records = json.load(f)
+                except:
+                    failed_records = []
+            
+            # Create error record
+            error_record = {
+                "cccd": cccd,
+                "row_num": row_num,
+                "errors": errors,
+                "timestamp": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
+                "row_data": row_data
+            }
+            
+            # Check if this CCCD already exists, update if so
+            existing_idx = None
+            for i, record in enumerate(failed_records):
+                if record.get("cccd") == cccd:
+                    existing_idx = i
+                    break
+            
+            if existing_idx is not None:
+                failed_records[existing_idx] = error_record
+            else:
+                failed_records.append(error_record)
+            
+            # Save to JSON
+            with open(VALIDATION_ERROR_LOG_FILE, 'w', encoding='utf-8') as f:
+                json.dump(failed_records, f, ensure_ascii=False, indent=2)
+            
+            print(f"  Logged validation error for CCCD: {cccd}")
+        except Exception as e:
+            print(f"  Warning: Could not log validation error: {e}")
+    
+    @staticmethod
+    def load_failed_records():
+        """Load failed records from JSON file."""
+        try:
+            if os.path.exists(VALIDATION_ERROR_LOG_FILE):
+                with open(VALIDATION_ERROR_LOG_FILE, 'r', encoding='utf-8') as f:
+                    return json.load(f)
+        except Exception as e:
+            print(f"Warning: Could not load failed records: {e}")
+        return []
+    
+    @staticmethod
+    def remove_failed_record(cccd):
+        """Remove a record from failed list after successful rerun."""
+        try:
+            failed_records = ValidationErrorLogger.load_failed_records()
+            failed_records = [r for r in failed_records if r.get("cccd") != cccd]
+            
+            with open(VALIDATION_ERROR_LOG_FILE, 'w', encoding='utf-8') as f:
+                json.dump(failed_records, f, ensure_ascii=False, indent=2)
+            
+            print(f"  Removed CCCD {cccd} from failed records")
+        except Exception as e:
+            print(f"  Warning: Could not remove failed record: {e}")
+
+
+async def check_validation_errors(page):
+    """
+    Check for validation errors in the DOM after save attempt.
+    
+    Returns:
+        tuple: (has_errors: bool, error_messages: list)
+    """
+    try:
+        # Look for dx-validation-summary element
+        validation_summary = await page.query_selector('dx-validation-summary')
+        
+        if validation_summary:
+            # Check if it's visible (has error items)
+            error_items = await validation_summary.query_selector_all('.dx-validationsummary-item-content')
+            
+            if error_items:
+                errors = []
+                for item in error_items:
+                    text = await item.text_content()
+                    if text and text.strip():
+                        errors.append(text.strip())
+                
+                if errors:
+                    return True, errors
+    except Exception as e:
+        print(f"  Warning: Error checking validation: {e}")
+    
+    return False, []
+
+
 class HumanBehaviorSimulator:
     """Simulate human-like behavior to avoid detection."""
     
@@ -315,8 +491,13 @@ async def ensure_authenticated(context, page):
         await page.fill('#mat-input-1', password)
         await page.click('button[type="submit"]')
 
-        # Wait for post-login navigation
-        await page.wait_for_url("**/app/**", timeout=10000)
+        # Wait for post-login navigation (any URL that's not the login page)
+        await page.wait_for_load_state("networkidle")
+        await asyncio.sleep(1)  # Brief pause for redirect to complete
+        
+        # Verify we're no longer on login page
+        if "/account/login" in page.url:
+            raise Exception("Login failed - still on login page after submission")
 
         # Save authenticated state
         await context.storage_state(path=SESSION_FILE)
@@ -362,8 +543,22 @@ async def fill_field(page, field_name, field_config, value):
         await el.fill(value)
         await HumanBehaviorSimulator.random_delay(200, 500)
     elif ftype == "radio":
-        await page.get_by_role("radio", name=value).click()
+        radio = page.get_by_role("radio", name=value)
+        await radio.click()
         await HumanBehaviorSimulator.random_delay(300, 600)
+        
+        # Verify the radio button is checked
+        if await radio.is_checked():
+            print(f"  Verified {field_name}: {value}")
+        else:
+            print(f"  WARNING: Radio button for {field_name}={value} not checked after click, retrying...")
+            # Retry once
+            await radio.click()
+            await HumanBehaviorSimulator.random_delay(300, 600)
+            if await radio.is_checked():
+                print(f"  Verified {field_name}: {value} (after retry)")
+            else:
+                print(f"  ERROR: Radio button for {field_name}={value} still not checked after retry")
     elif ftype == "searchable_combobox":
         el = page.get_by_role("combobox").nth(field_config["nth_combobox"])
         await el.fill(value)
@@ -423,18 +618,52 @@ async def fill_form_from_excel(page, row, field_map):
 
 
 async def save_and_create_new(page):
-    """Save current record and create a new blank form."""
+    """
+    Save current record and create a new blank form.
+    
+    Returns:
+        tuple: (success: bool, validation_errors: list)
+    """
     # Click "Lưu thay đổi" (Save)
     await page.get_by_role("button", name="Lưu thay đổi").click()
     
     # Wait for save to complete - wait for button to be re-enabled or success message
     await page.wait_for_load_state("networkidle")
+    
+    # Additional wait to ensure page refresh completes
+    await HumanBehaviorSimulator.random_delay(1000, 2000)
+    
+    # Wait for any loading indicators to disappear
+    try:
+        await page.wait_for_selector('.dx-loadpanel, .dx-overlay, .loading', state='hidden', timeout=5000)
+    except:
+        pass  # If no loading indicators found, continue
+    
+    # Final wait for page to stabilize
     await HumanBehaviorSimulator.random_delay(500, 1000)
 
+    # Check for validation errors
+    has_errors, errors = await check_validation_errors(page)
+    
+    if has_errors:
+        return False, errors
+    
     # Click "Thêm mới phiếu" (Add New)
     await page.get_by_role("button", name="Thêm mới phiếu").click()
     await page.wait_for_load_state("networkidle")
+    
+    # Wait for page refresh after creating new form
+    await HumanBehaviorSimulator.random_delay(1000, 2000)
+    
+    # Wait for any loading indicators to disappear
+    try:
+        await page.wait_for_selector('.dx-loadpanel, .dx-overlay, .loading', state='hidden', timeout=5000)
+    except:
+        pass  # If no loading indicators found, continue
+    
     await HumanBehaviorSimulator.random_delay(500, 1000)
+    
+    return True, []
 
 
 async def dry_run_discover(page):
@@ -455,6 +684,7 @@ async def dry_run_discover(page):
 async def main():
     parser = argparse.ArgumentParser(description="Medinet BDC form automation")
     parser.add_argument("--dry-run", action="store_true", help="Navigate to form and list fields without filling")
+    parser.add_argument("--rerun-failed", action="store_true", help="Rerun only failed submissions from validation_errors.json")
     args = parser.parse_args()
 
     # Load session state if exists
@@ -468,6 +698,25 @@ async def main():
         except Exception as e:
             print(f"Error reading Excel file: {e}")
             return
+    
+    # Handle rerun-failed mode
+    if args.rerun_failed:
+        failed_records = ValidationErrorLogger.load_failed_records()
+        if not failed_records:
+            print("No failed records found in validation_errors.json")
+            return
+        
+        print(f"Found {len(failed_records)} failed records to rerun")
+        
+        # Filter normalized_rows to only include failed CCCDs
+        failed_cccds = {r.get("cccd") for r in failed_records if r.get("cccd")}
+        normalized_rows = [row for row in normalized_rows if row.get("Số CCCD") in failed_cccds]
+        
+        if not normalized_rows:
+            print("No matching rows found in Excel for failed CCCDs")
+            return
+        
+        print(f"Filtered to {len(normalized_rows)} rows matching failed CCCDs")
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(
@@ -502,6 +751,7 @@ async def main():
             # Process each row sequentially (WORK-01)
             total = len(normalized_rows)
             skipped = 0
+            validation_failed = 0
             for index, row in enumerate(normalized_rows):
                 row_num = index + 1
                 cccd = row.get("Số CCCD")
@@ -520,25 +770,71 @@ async def main():
                 # Save record
                 if row_num < total:
                     # Save and create new blank form
-                    await save_and_create_new(page)
-                    print(f"[{row_num}/{total}] Row saved, new form opened ✓")
+                    success, errors = await save_and_create_new(page)
+                    
+                    if success:
+                        print(f"[{row_num}/{total}] Row saved, new form opened ✓")
+                        # Log CCCD as submitted after successful save
+                        if cccd:
+                            SubmissionLogger.add_submitted(cccd)
+                            submitted_cccds.add(cccd)
+                            # Remove from failed records if rerunning
+                            if args.rerun_failed:
+                                ValidationErrorLogger.remove_failed_record(cccd)
+                    else:
+                        print(f"[{row_num}/{total}] VALIDATION FAILED - skipping row")
+                        print(f"  Errors: {'; '.join(errors)}")
+                        ValidationErrorLogger.log_validation_error(cccd, row_num, errors, row)
+                        validation_failed += 1
+                        
+                        # Clear form for next row by clicking "Thêm mới phiếu" to get blank form
+                        await page.get_by_role("button", name="Thêm mới phiếu").click()
+                        await page.wait_for_load_state("networkidle")
+                        await HumanBehaviorSimulator.random_delay(500, 1000)
                 else:
                     # Last row: save only, no create-new
                     await page.get_by_role("button", name="Lưu thay đổi").click()
                     await page.wait_for_load_state("networkidle")
+                    
+                    # Additional wait to ensure page refresh completes
+                    await HumanBehaviorSimulator.random_delay(1000, 2000)
+                    
+                    # Wait for any loading indicators to disappear
+                    try:
+                        await page.wait_for_selector('.dx-loadpanel, .dx-overlay, .loading', state='hidden', timeout=5000)
+                    except:
+                        pass  # If no loading indicators found, continue
+                    
+                    # Final wait for page to stabilize
                     await HumanBehaviorSimulator.random_delay(500, 1000)
-                    print(f"[{row_num}/{total}] Last row saved ✓")
+                    
+                    # Check for validation errors on last row
+                    has_errors, errors = await check_validation_errors(page)
+                    
+                    if has_errors:
+                        print(f"[{row_num}/{total}] Last row VALIDATION FAILED")
+                        print(f"  Errors: {'; '.join(errors)}")
+                        ValidationErrorLogger.log_validation_error(cccd, row_num, errors, row)
+                        validation_failed += 1
+                    else:
+                        print(f"[{row_num}/{total}] Last row saved ✓")
+                        # Log CCCD as submitted after successful save
+                        if cccd:
+                            SubmissionLogger.add_submitted(cccd)
+                            submitted_cccds.add(cccd)
+                            # Remove from failed records if rerunning
+                            if args.rerun_failed:
+                                ValidationErrorLogger.remove_failed_record(cccd)
                     
                     # Wait before closing browser to verify last save
                     print("  Waiting to verify last save...")
                     await HumanBehaviorSimulator.random_delay(2000, 3000)
-                
-                # Log CCCD as submitted after successful save
-                if cccd:
-                    SubmissionLogger.add_submitted(cccd)
-                    submitted_cccds.add(cccd)
 
-            print(f"\nAll {total} rows processed successfully! (Skipped {skipped} already submitted)")
+            print(f"\nAll {total} rows processed! (Success: {total - skipped - validation_failed}, Skipped: {skipped}, Validation Failed: {validation_failed})")
+            if args.rerun_failed:
+                print(f"  Rerun mode: Successfully removed {total - skipped - validation_failed} records from failed list")
+            if validation_failed > 0:
+                print(f"  Validation errors logged to: {VALIDATION_ERROR_LOG_FILE}")
 
         except Exception as e:
             print(f"Error during automation: {e}")
