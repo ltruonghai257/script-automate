@@ -194,16 +194,6 @@ def load_and_normalize_excel(filepath):
     return normalized_rows
 
 
-class HumanBehaviorSimulator:
-    """Simulate human-like behavior to avoid detection."""
-    
-    @staticmethod
-    async def random_delay(min_ms=500, max_ms=2000):
-        """Add random delay between actions."""
-        delay = random.uniform(min_ms, max_ms) / 1000
-        await asyncio.sleep(delay)
-
-
 class SubmissionLogger:
     """Track submitted rows to prevent duplicate submissions."""
     
@@ -378,6 +368,39 @@ class ValidationErrorLogger:
             print(f"  Removed CCCD {cccd} from failed records")
         except Exception as e:
             print(f"  Warning: Could not remove failed record: {e}")
+
+
+def is_retryable(error):
+    """Check if the error is transient and should be retried."""
+    from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+    if isinstance(error, (PlaywrightTimeoutError, asyncio.TimeoutError)):
+        return True
+    msg = str(error).lower()
+    retryable_codes = ["net::err_connection_reset", "net::err_name_not_resolved", "net::err_timed_out", "target closed"]
+    return any(code in msg for code in retryable_codes)
+
+
+async def execute_with_retry(action, max_retries=3):
+    """Execute an async action with exponential backoff retries."""
+    for attempt in range(max_retries):
+        try:
+            return await action()
+        except Exception as e:
+            if is_retryable(e) and attempt < max_retries - 1:
+                delay = 2 ** (attempt + 1)
+                print(f"  Transient error: {e}. Retrying in {delay}s... (Attempt {attempt+1}/{max_retries})")
+                await asyncio.sleep(delay)
+            else:
+                raise e
+
+
+async def capture_failure_screenshot(page, index):
+    """Capture a screenshot of the current page on failure."""
+    timestamp = pd.Timestamp.now().strftime("%Y%m%d_%H%M%S")
+    screenshot_path = f".session/failures/fail_row_{index}_{timestamp}.png"
+    Path(".session/failures").mkdir(parents=True, exist_ok=True)
+    await page.screenshot(path=screenshot_path)
+    return screenshot_path
 
 
 async def check_validation_errors(page):
