@@ -29,10 +29,10 @@
 - [ ] **WORK-03**: Script logs progress showing current row number and total rows
 
 ### Resilience
-- [ ] **RESIL-01**: Script retries failed actions with exponential backoff on network errors
-- [ ] **RESIL-02**: Script saves progress after each successful row, enabling resume from last completed row on restart
-- [ ] **RESIL-03**: Script classifies errors by type (network, validation, auth) and applies per-type recovery
-- [ ] **RESIL-04**: Script captures a screenshot on failure for debugging
+- [x] **RESIL-01**: Script retries failed actions with exponential backoff on network errors
+- [x] **RESIL-02**: Script saves progress after each successful row, enabling resume from last completed row on restart
+- [x] **RESIL-03**: Script classifies errors by type (network, validation, auth) and applies per-type recovery
+- [x] **RESIL-04**: Script captures a screenshot on failure for debugging
 
 ## v2 Requirements (Deferred)
 (None — all features included in v1)
@@ -64,7 +64,7 @@
 | WORK-01 | 2 | Pending |
 | WORK-02 | 2 | Pending |
 | WORK-03 | 2 | Pending |
-| RESIL-01 | 3 | Pending |
-| RESIL-02 | 3 | Pending |
-| RESIL-03 | 3 | Pending |
-| RESIL-04 | 3 | Pending |
+| RESIL-01 | 3 | Complete |
+| RESIL-02 | 3 | Complete |
+| RESIL-03 | 3 | Complete |
+| RESIL-04 | 3 | Complete |
