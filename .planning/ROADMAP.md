@@ -38,6 +38,13 @@
 
 **Requirements:** RESIL-01, RESIL-02, RESIL-03, RESIL-04
 
+**Plans:** 3 plans
+
+**Plan list:**
+- [ ] 03-01-PLAN.md — Implement Progress Tracking & Resume logic
+- [ ] 03-02-PLAN.md — Implement Retry Mechanism & Automated Screenshots
+- [ ] 03-03-PLAN.md — Implement Error Classification & Specialized Recovery Flows
+
 **Success criteria:**
 1. Network failures trigger automatic retry with exponential backoff
 2. Script can resume from the last successfully completed row after a crash or interruption
