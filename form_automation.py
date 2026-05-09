@@ -792,7 +792,11 @@ async def main():
             total = len(normalized_rows)
             skipped = 0
             validation_failed = 0
-            for index, row in enumerate(normalized_rows[start_index:], start=start_index):
+            auth_retry_count = 0
+            
+            index = start_index
+            while index < total:
+                row = normalized_rows[index]
                 row_num = index + 1
                 cccd = row.get("Số CCCD")
                 patient_name = row.get("Họ và tên", "Unknown")
@@ -801,6 +805,7 @@ async def main():
                 if cccd and SubmissionLogger.is_submitted(cccd, submitted_cccds):
                     print(f"\n[{row_num}/{total}] Skipping row (already submitted): CCCD={cccd}")
                     skipped += 1
+                    index += 1
                     continue
                 
                 print(f"\n[{row_num}/{total}] Processing row: {patient_name}...")
@@ -827,8 +832,16 @@ async def main():
                             # Save progress
                             tracker.save_successful_index(index)
                         else:
-                            print(f"[{row_num}/{total}] VALIDATION FAILED - skipping row")
-                            print(f"  Errors: {'; '.join(errors)}")
+                            # Validation Error - Refined logic (Task 1)
+                            screenshot_path = await capture_failure_screenshot(page, index)
+                            tracker.log_failure(
+                                index,
+                                patient_name,
+                                "; ".join(errors),
+                                status="Validation Error",
+                                screenshot_path=screenshot_path
+                            )
+                            print(f"[{row_num}/{total}] Validation Error: {'; '.join(errors)}")
                             ValidationErrorLogger.log_validation_error(cccd, row_num, errors, row)
                             validation_failed += 1
                             
@@ -836,6 +849,10 @@ async def main():
                             await page.get_by_role("button", name="Thêm mới phiếu").click()
                             await page.wait_for_load_state("networkidle")
                             await HumanBehaviorSimulator.random_delay(500, 1000)
+                            
+                            index += 1
+                            auth_retry_count = 0  # Reset on valid interaction
+                            continue
                     else:
                         # Last row: save only, no create-new
                         async def last_row_save():
@@ -852,8 +869,15 @@ async def main():
                         has_errors, errors = await execute_with_retry(last_row_save)
                         
                         if has_errors:
-                            print(f"[{row_num}/{total}] Last row VALIDATION FAILED")
-                            print(f"  Errors: {'; '.join(errors)}")
+                            screenshot_path = await capture_failure_screenshot(page, index)
+                            tracker.log_failure(
+                                index,
+                                patient_name,
+                                "; ".join(errors),
+                                status="Validation Error",
+                                screenshot_path=screenshot_path
+                            )
+                            print(f"[{row_num}/{total}] Last row Validation Error: {'; '.join(errors)}")
                             ValidationErrorLogger.log_validation_error(cccd, row_num, errors, row)
                             validation_failed += 1
                         else:
@@ -872,7 +896,27 @@ async def main():
                         # Wait before closing browser to verify last save
                         print("  Waiting to verify last save...")
                         await HumanBehaviorSimulator.random_delay(2000, 3000)
+                    
+                    # Successfully processed (either saved or validation error handled)
+                    index += 1
+                    auth_retry_count = 0
+                    
                 except Exception as e:
+                    # Task 2: Re-authentication logic
+                    is_logged_out = "/account/login" in page.url
+                    if is_logged_out or "Not logged in" in str(e) or "Redirected to login" in str(e):
+                        auth_retry_count += 1
+                        if auth_retry_count > 5:
+                            print(f"Terminal error: Too many authentication retries ({auth_retry_count}). stopping.")
+                            raise e
+                        
+                        print(f"  Authentication failure detected (attempt {auth_retry_count}/5). Re-authenticating...")
+                        await ensure_authenticated(context, page)
+                        await navigate_to_bdc_form(page)
+                        # Do NOT increment index, so we retry the same row
+                        continue
+                        
+                    # Non-auth error handling
                     # Capture screenshot on failure
                     screenshot_path = await capture_failure_screenshot(page, index)
                     
@@ -900,6 +944,9 @@ async def main():
                     except Exception as recovery_error:
                         print(f"Recovery failed: {recovery_error}. Stopping.")
                         raise e
+                    
+                    index += 1
+                    auth_retry_count = 0
 
             print(f"\nAll {total} rows processed! (Success: {total - skipped - validation_failed}, Skipped: {skipped}, Validation Failed: {validation_failed})")
             if args.rerun_failed:
