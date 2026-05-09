@@ -718,6 +718,23 @@ async def main():
         
         print(f"Filtered to {len(normalized_rows)} rows matching failed CCCDs")
 
+    # Initialize progress tracker
+    tracker = ProgressTracker()
+    start_index = 0
+    
+    # Check for resume logic (skip if dry-run or rerun-failed)
+    if not args.dry_run and not args.rerun_failed:
+        state = tracker.load_state()
+        last_idx = state.get("last_successful_index", -1)
+        
+        if last_idx > -1 and last_idx < len(normalized_rows) - 1:
+            resume = input(f"Found existing progress at index {last_idx}. Resume from next row ({last_idx + 1})? (y/n): ").lower()
+            if resume == 'y':
+                start_index = last_idx + 1
+                print(f"Resuming from index {start_index}...")
+            else:
+                print("Starting from the beginning...")
+
     async with async_playwright() as p:
         browser = await p.chromium.launch(
             headless=False,
@@ -752,7 +769,7 @@ async def main():
             total = len(normalized_rows)
             skipped = 0
             validation_failed = 0
-            for index, row in enumerate(normalized_rows):
+            for index, row in enumerate(normalized_rows[start_index:], start=start_index):
                 row_num = index + 1
                 cccd = row.get("Số CCCD")
                 
@@ -781,6 +798,9 @@ async def main():
                             # Remove from failed records if rerunning
                             if args.rerun_failed:
                                 ValidationErrorLogger.remove_failed_record(cccd)
+                        
+                        # Save progress
+                        tracker.save_successful_index(index)
                     else:
                         print(f"[{row_num}/{total}] VALIDATION FAILED - skipping row")
                         print(f"  Errors: {'; '.join(errors)}")
@@ -825,6 +845,9 @@ async def main():
                             # Remove from failed records if rerunning
                             if args.rerun_failed:
                                 ValidationErrorLogger.remove_failed_record(cccd)
+                        
+                        # Save progress
+                        tracker.save_successful_index(index)
                     
                     # Wait before closing browser to verify last save
                     print("  Waiting to verify last save...")
