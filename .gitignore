@@ -1,2 +1,7 @@
 .env
 .session/
+.gemini/
+.windsurf/
+.DS_Store
+**.pyc
+**.xlsx
